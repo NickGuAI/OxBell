@@ -843,6 +843,10 @@
         "reason": "Replace paired memory layers under native session locks with rollback on failure."
       },
       {
+        "path": "packages/oxbell/src/native/antigravity.ts",
+        "reason": "Explicit optional Antigravity CLI worker through its public headless protocol."
+      },
+      {
         "path": "packages/oxbell/src/native/archiveApproval.ts",
         "reason": "Trusted local per-project UWA approval schema and private-file validation, plus durable source-bound archive receipts. Command-managed approval pins credential folder, repository/category identities and exact route/source author/anchor."
       },
@@ -1085,6 +1089,10 @@
       {
         "path": "packages/oxbell/src/native/onboarding.ts",
         "reason": "Native default path: shared OldBlue handover instructions for native setup and Projects comments."
+      },
+      {
+        "path": "packages/oxbell/src/native/optionalWorkers.test.ts",
+        "reason": "Isolated executable fixtures prove optional worker dispatch, status, interruption and recovery across CLI restarts."
       },
       {
         "path": "packages/oxbell/src/native/pmBacklog.test.ts",
