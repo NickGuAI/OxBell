@@ -9,6 +9,7 @@ HappyHerd commands that stay separate. See the
 ```text
 oxbell                         bare: runs setup
 ├─ setup                       Google sign-in, Drive folder, Hub, OldBlue, Hub check · --independent
+├─ google      setup · doctor · console                    Cloud/OAuth guide, read checks, browser helper
 ├─ oldblue     status · show                                             native saved records
 ├─ pm          send · list · show                                        native PMs
 ├─ worker      start · result · accept                                   via codex, claude, happyherd or ssh

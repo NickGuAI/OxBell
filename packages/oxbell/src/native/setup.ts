@@ -128,6 +128,7 @@ export async function setupNative(input: { home: string; account?: string; crede
     let renewed = false;
     const google: Gwscli = {
       account,
+      inspectCommand: source.inspectCommand?.bind(source),
       async call(service, tool, flags, timeout) {
         if (service === 'drive' && tool === 'create_file') {
           if (pending) throw new NativeError('uncertain-create', 'A previous Google create may have succeeded. Setup found no reusable resource yet; check the OxBell folder before recovering google/setup-pending.json. No second resource was created.');

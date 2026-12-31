@@ -160,7 +160,7 @@ export function createWorkspace(gwscli: Gwscli) {
       listComments: async (documentId: string): Promise<GoogleResult<CommentThread[]>> => {
         const result = await gwscli.call('drive', 'read_file_content', { fileId: documentId, includeComments: true });
         if (result.ok && isRecord(result.value) && result.value.commentsNotSupported === true) {
-          return fail('failed', 'Google does not support comments on this file type.');
+          return fail('unsupported-file', 'Google does not support comments on this file type.');
         }
         return shape(result, 'drive read_file_content', (value) => {
           if (!isRecord(value)) return undefined;

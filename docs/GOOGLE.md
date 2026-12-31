@@ -3,6 +3,116 @@
 The default `oxbell setup` installs gwscli when it is missing and runs its sign-in itself: see [Onboarding](ONBOARDING.md), step 5.
 
 ```text
+First install → oxbell google setup → operator configures Cloud + OAuth
+              → oxbell setup --credentials FILE → operator consents → Hub
+Comment error → oxbell google doctor → version + account + read checks → next step
+```
+
+## First-install checklist
+
+`oxbell google setup [--project PROJECT_ID]` prints an offline checklist and
+console links. Select the project owning your OAuth client, then enable these
+services there:
+
+| Product | Product API | Companion service |
+| --- | --- | --- |
+| Drive | `drive.googleapis.com` | `drivemcp.googleapis.com` |
+| Docs | `docs.googleapis.com` | `docsmcp.googleapis.com` |
+| Sheets | `sheets.googleapis.com` | `sheetsmcp.googleapis.com` |
+| People | `people.googleapis.com` | Same service |
+
+Create a Desktop OAuth client with the agent option selected. For an External
+testing app, include your account as a test user. Keep the downloaded JSON local.
+Google also offers a personal-mode path in its [official guide](https://developers.google.com/workspace/guides/workspace-cli#quick-setup-personal-mode).
+Cloud project selection, service activation, access grants and browser consent
+are your decisions. OxBell does not perform them.
+
+Run `oxbell setup --credentials /path/to/client_secret.json`. If the CLI reports
+no configured client and no file was supplied, setup opens `gwscli auth setup`
+in the terminal to ask for the file. Google's confirmation controls client
+replacement, which clears earlier tokens. Grant renewal does not re-register
+the client. Node.js 20 users must install the official binary or upgrade Node.js;
+the npm launcher requires Node.js 22+.
+
+## Diagnose a comment failure
+
+```sh
+oxbell google doctor --json
+# Before a Hub exists, select a Google Doc you may read:
+oxbell google doctor --account you@example.com --file DOCUMENT_ID --json
+```
+
+This reports the installed `gwscli` version, checked account, command discovery
+through `--help`, Docs read and Drive comment read. Without a saved Hub or `--file`,
+comment reads are **not-tested**.
+No document text, comment bodies, tokens or client JSON are printed. No comment
+is created; a passing read check does not prove write access or anchoring.
+
+| Result | Next action |
+| --- | --- |
+| `not-installed` | Install the official `@googleworkspace/gwscli`, not the similarly named `gws` tool |
+| `not-configured` | Follow `oxbell google setup`, then supply the downloaded client file |
+| `service-disabled` | Check both service columns above in the OAuth client's project |
+| `missing-scopes` | Inspect `gwscli auth status`; use the command-specific sign-in below |
+| `wrong-account` | Stop and select the intended account yourself; OxBell does not switch it |
+| `no-access` | Check file permissions and organization policy; service activation does not grant document access |
+| `unsupported-command` | Capture `gwscli version`; inspect the failed command with `--help` and `--schema`, then follow the official update guide |
+| `unsupported-file` | Use a native Google Doc for the Hub; API activation cannot add comment support to other file types |
+
+The adapter was built against `1.0.24.1047115588`. No older minimum version for
+native comments is verified. Fixtures cover that adapter contract and errors
+from an incompatible CLI or service, such as an unknown `insertComment` request;
+they do not certify older binaries or a real Cloud project. After an update,
+run doctor again. If a write may have happened, inspect the original thread and
+keep pending receipts; an upgrade is not permission to replay it.
+
+Owner binding checks `docs update_doc --help` before saving write intent. A
+`google-preflight` failure creates no pending receipt: fix the command or service,
+then run `oxbell access bind-owner` and `oxbell setup`. This discovery cannot prove
+that the native `insertComment` request will be accepted. A rejection or lost
+response after dispatch still keeps the pending receipt and blocks automatic
+retry; no account identity is inferred from an existing comment.
+
+## Comments and anchors are separate capabilities
+
+| Operation | Supported route | Limit |
+| --- | --- | --- |
+| Read threads | `gwscli drive read_file_content --includeComments` | Docs, Sheets and Slides; unsupported file types return `commentsNotSupported` |
+| Reply to a known thread | `gwscli drive add_comment_reply` | Requires a comment ID and write authorization; does not create a text anchor |
+| Native Docs anchored comment | `gwscli docs update_doc` with Docs `insertComment` and a tab/range | Used by OxBell's owner binding; depends on native Docs request support |
+| Drive REST `comments.create` | File-level comment, optionally application-defined anchor data | Workspace editors treat custom Drive anchors as unanchored; not a substitute for native Docs anchoring |
+
+Sources: [Drive read comments](https://developers.google.com/workspace/drive/api/reference/mcp/tools_list/read_file_content),
+[Drive reply](https://developers.google.com/workspace/drive/api/reference/mcp/tools_list/add_comment_reply),
+[current Docs requests](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/request),
+[Drive anchor constraints](https://developers.google.com/workspace/drive/api/guides/manage-comments).
+The current Docs reference includes native comments. The Drive anchoring limit
+does not establish whether a particular installation supports native Docs writes.
+
+## Optional Stagehand console helper
+
+Manual path: `oxbell google setup --project PROJECT_ID` works without a browser
+dependency. The optional [helper](../packages/oxbell/bin/google-console.mjs)
+ships with OxBell. Use a new, trusted directory for its separate dependency:
+
+```sh
+mkdir oxbell-console-helper
+cd oxbell-console-helper
+npm install --ignore-scripts @browserbasehq/stagehand@4.5.0
+oxbell google console --project PROJECT_ID --open
+```
+
+Use Node.js 22.18 or later and install Chrome first. This uses Stagehand 4's
+[local browser API](https://docs.stagehand.dev/v4/configuration/browser) for
+navigation only. It imports the package from that directory after `--open` and a
+terminal confirmation. A fresh local browser pauses before each known console
+URL and closes on exit. It does not click buttons, inspect page content, collect
+screenshots, read downloaded credentials, call a model, use Browserbase, or reuse
+your Chrome profile. Complete account selection and settings yourself; if Google
+blocks automation sign-in, use the printed links in your ordinary browser.
+Live Cloud screens and browser consent are outside the offline test evidence.
+
+```text
 OxBell code ──► packages/oxbell/src/google ──► gwscli ──► Google's Workspace services
                (one module, typed results)    (Google's     Drive · Docs · Sheets · People
                                                official CLI)
@@ -28,7 +138,7 @@ The npm launcher downloads the gwscli program from `dl.google.com` and updates i
 
 You do this once, in your own terminal. `oxbell setup` does steps 2 and 3 for you: it installs gwscli when it is missing (`npm install --global @googleworkspace/gwscli`), runs `gwscli auth setup` when you give `--credentials FILE`, and then the sign-in below, unless a sign-in for the same account already works. The sign-in opens a browser and waits, so it cannot run unattended; with `--json`, its prompts go to standard error and the result to standard output.
 
-1. Create an OAuth client in Google Cloud, as the [guide](https://developers.google.com/workspace/guides/workspace-cli) shows: application type "Desktop app", with "Use this client for an AI-powered agent" selected, and the Drive, Docs, Sheets and People services turned on.
+1. Complete the first-install checklist above, including the companion MCP services.
 2. `gwscli auth setup --oauth_client_file=/path/to/client_secret.json`, or `oxbell setup --credentials /path/to/client_secret.json`
 3. Sign in for exactly the commands OxBell runs:
 

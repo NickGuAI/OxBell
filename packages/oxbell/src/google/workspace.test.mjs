@@ -172,7 +172,7 @@ describe('operations', () => {
     it(`refuses comments for ${what}`, async () => {
       const { gwscli } = fakeGwscli({ 'drive read_file_content': { stdout } });
       const error = failure(await createWorkspace(gwscli).docs.listComments('D1'));
-      assert.deepEqual([error.kind, error.message], ['failed', message]);
+      assert.deepEqual([error.kind, error.message], [stdout.commentsNotSupported ? 'unsupported-file' : 'failed', message]);
     });
   }
 

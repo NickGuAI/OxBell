@@ -32,7 +32,8 @@ test('the packed files are the native modules, the launcher and the memory jobs 
   assert.equal(result.status, 0, result.stderr);
   const files = JSON.parse(result.stdout)[0].files.map((file) => file.path);
   assert.ok(files.includes('bin/oxbell.mjs') && files.includes('dist/native/cli.js'), 'the launcher and its router ship');
-  const allowed = /^(?:dist\/(?:archive|artifacts|backup|commands|credentials|google|memory|native|resourceGuard)\/[^/]+\.js|bin\/oxbell\.mjs|memory\/.+|skills\/(?:memory-archive|uwa-cleanup)\/SKILL\.md|LICENSE|README\.md|package\.json)$/;
+  assert.ok(files.includes('bin/google-console.mjs'), 'the optional Google console helper ships');
+  const allowed = /^(?:dist\/(?:archive|artifacts|backup|commands|credentials|google|memory|native|resourceGuard)\/[^/]+\.js|bin\/(?:oxbell|google-console)\.mjs|memory\/.+|skills\/(?:memory-archive|uwa-cleanup)\/SKILL\.md|LICENSE|README\.md|package\.json)$/;
   for (const name of ['memory-archive', 'uwa-cleanup']) assert.ok(files.includes(`skills/${name}/SKILL.md`));
   assert.deepEqual(files.filter((file) => !allowed.test(file)), []);
 });
