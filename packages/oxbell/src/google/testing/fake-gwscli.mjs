@@ -30,7 +30,9 @@ if (command === 'docs update_doc') {
 }
 
 const replies = [JSON.parse(readFileSync(join(dir, 'scenario.json'), 'utf8'))[command]
-  ?? (command === 'docs update_doc --help' ? { stdout: 'Usage: gwscli docs update_doc --requests=REQUEST' } : { stderr: `Error: unknown command "${args[1]}"`, code: 1 })].flat();
+  ?? (['docs update_doc --help', 'drive add_comment_reply --help'].includes(command)
+    ? { stdout: `Usage: gwscli ${args[0]} ${args[1]} [flags]` }
+    : { stderr: `Error: unknown command "${args[1]}"`, code: 1 })].flat();
 const reply = replies[Math.min(earlier, replies.length - 1)];
 
 if (reply.insertComment) {

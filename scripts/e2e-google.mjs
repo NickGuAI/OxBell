@@ -145,7 +145,10 @@ function applyPresentation(tab, request) {
 
 const readDocument = () => JSON.parse(readFileSync(file, 'utf8'));
 
-if (!existsSync(file)) {
+if (flags.includes('--help')) {
+  // Command discovery is not a document operation, even after setup creates a Hub.
+  await import('./google/testing/fake-gwscli.mjs');
+} else if (!existsSync(file)) {
   await import('./google/testing/fake-gwscli.mjs');
   if (process.env.OXBELL_E2E_NATIVE === '1' && command === 'drive create_file'
     && value('contentMimeType') === 'application/vnd.google-apps.document' && !process.exitCode) {

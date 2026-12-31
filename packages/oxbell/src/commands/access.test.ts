@@ -143,7 +143,9 @@ describe('oxbell access', () => {
     expect(second.json()).toEqual({ bound: true, reused: true });
     expect(await readFile(proofFile, 'utf8')).toBe(proof);
     expect(oxbell('list', '--json').json()).toEqual({ authors: ['Owner'], owner: 'Owner', source: 'readme', hub: { id: 'hub-fixture', link } });
-    const updates = (await googleCalls()).filter(([, tool]) => tool === 'update_doc');
+    const calls = await googleCalls();
+    expect(calls.filter(call => call.includes('--help'))).toEqual([['docs', 'update_doc', '--help']]);
+    const updates = calls.filter(call => call[1] === 'update_doc' && !call.includes('--help'));
     expect(updates).toHaveLength(1);
     expect(updates[0]).toContain('--writeControl={"requiredRevisionId":"fixture-revision-1"}');
     expect(updates[0]!.filter(arg => arg.startsWith('--requests=')).map(arg => JSON.parse(arg.slice(11))))

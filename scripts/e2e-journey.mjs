@@ -323,6 +323,8 @@ try {
   assert.ok(creates[0].includes(`--contentMimeType=${folderType}`));
   assert.ok(creates[1].includes('--parentId=fixture-folder'));
   assert.ok(creates[1].includes('--contentMimeType=application/vnd.google-apps.document'));
+  assert.deepEqual(googleCalls().filter(call => call.includes('--help')), [['docs', 'update_doc', '--help']],
+    'Setup must discover the comment command without treating help as a write');
   const setupUpdates = googleCalls().filter(call => call[0] === 'docs' && call[1] === 'update_doc')
     .flatMap(call => call.filter(arg => arg.startsWith('--requests=')).map(arg => JSON.parse(arg.slice(11))));
   const documentFile = join(paths.google, 'document.json');
