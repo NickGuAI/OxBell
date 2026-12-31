@@ -488,7 +488,8 @@ try {
   assert.equal(route.pmRecord.documentId, 'fixture-pm');
   assert.ok(pmTab.documentTab.body.content[0].paragraph.elements.some(element => element.textRun?.textStyle?.link?.url === 'https://docs.google.com/document/d/fixture-pm/edit'));
   assert.deepEqual(page.trimEnd().split('\n').slice(2).filter(line => line !== expectedRecord), [
-    'Project Level Rules', 'None.', 'Inbox', 'Message to post', 'None.',
+    'Project Level Rules', 'Follow Global Rules and approved Common Rules on Projects. List only exceptions for this project, or "None."',
+    'Inbox', 'Message to post', 'None.',
     'Workstreams', 'Project A', 'outcome', 'None.', 'context', 'Original thread',
     'todos', 'None.', 'work-items', 'Review', 'Responses and results: original thread.',
     'In Flight', 'None.', 'Completed', 'None.', 'Not started', 'None.',

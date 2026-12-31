@@ -366,3 +366,11 @@ options exit 2 and name `oxbell setup`.
 1. **Bare `oxbell` — settled.** It runs native setup, the same as `oxbell setup`.
 2. **Names of new commands.** `pm`, `hub` and `access` are settled by task points (f) and (g). The task point that builds each one settles it here first. The `memory` group is settled in [MEMORY.md](MEMORY.md), and `backup` (including `store`, `restore` and `archive`) in [BACKUP.md](BACKUP.md). Task point (e) settled `drive`; (f) settled `oldblue`; (m) settled `artifact`; (o) reserves `archive` for UWA. Finished-work uploads use `backup archive`.
 3. **Saved credentials without the app — settled.** Values are encrypted locally before reaching the `credentials` Sheet, with a key kept in the OxBell home. This protects Sheet-only access; it does not isolate values from a same-user local agent. See [Credentials](CREDENTIALS.md).
+
+## Common Rules
+
+`generate → review → propose → approve → subsequent dispatch`
+
+Use `oxbell hub rules --help` for `ensure`, `show`, `generate`, `propose`,
+`approve`, `reject` and `retire`. [Common Rules](COMMON-RULES.md) explains the
+editable defaults, PM reminders, operator adoption and scoped runtime use.

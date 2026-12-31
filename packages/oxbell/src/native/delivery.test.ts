@@ -1,3 +1,4 @@
+import { commonRules, RULE_TEMPLATES, updateHubRules } from '../google/hubRules.js';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1252,4 +1253,62 @@ describe('watched role memory and normalized reply receipts', () => {
     expect(await deliver()).toMatchObject({ posted: 1, errors: [] });
     expect((await state()).requests.at(-1).content).toBe(content);
   });
+});
+
+
+describe('Common Rules in the actual planning and dispatch flow', () => {
+  it('routes a recurring PM reminder to OldBlue, keeps the proposal inactive, then dispatches only adopted guidance', async () => {
+    await bindFixtureOwner();
+    const route = await createProject();
+    await updateHubRules(google, 'hub-test', { kind: 'ensure' });
+    const original = vi.mocked(runCodexTurn).getMockImplementation()!;
+    vi.mocked(runCodexTurn).mockImplementation(async input => {
+      if (input.prompt.includes('Coordinate this Projects comment')) return {
+        threadId: input.threadId!, text: JSON.stringify({ action: 'reply', reply: 'Reviewed the recurring procedure.',
+          ...(input.prompt.includes('PM reminders:') ? { ruleProposal: 'delivery-readback' } : {}) }),
+      };
+      const response = await original(input);
+      if (input.prompt.includes('Manage this project request')) {
+        const decision = JSON.parse(response.text);
+        response.text = JSON.stringify({ ...decision, ruleReminder: 'delivery-readback' });
+      }
+      return response;
+    });
+    for (const id of ['first-procedure', 'second-procedure']) {
+      addThread(id, route.tabId, 'Review the fictional garden report delivery.');
+      expect(await deliver()).toMatchObject({ posted: 1, errors: [] });
+    }
+    expect(commonRules(document)).toEqual([]);
+    addThread('coordinate-rules', 'projects', 'Review shared procedures.');
+    expect(await deliver()).toMatchObject({ posted: 1, errors: [] });
+    expect(commonRules(document)).toEqual([{ ...RULE_TEMPLATES['delivery-readback'], status: 'Proposed' }]);
+    expect(calls.filter(prompt => prompt.includes('Manage this project request')).at(-1)).toContain('ruleReminder');
+    useWorker = true;
+    addThread('before-adoption', route.tabId, 'Explain the fictional report checks.');
+    expect(await deliver()).toMatchObject({ posted: 1, errors: [] });
+    expect(started.mock.calls.at(-1)![0].brief).not.toContain(RULE_TEMPLATES['delivery-readback'].instruction);
+    await updateHubRules(google, 'hub-test', { kind: 'status', id: 'delivery-readback', status: 'Approved' });
+    await updateHubRules(google, 'hub-test', { kind: 'propose', rule: RULE_TEMPLATES['handoff-continuity'] });
+    addThread('after-adoption', route.tabId, 'Explain the fictional report checks again.');
+    expect(await deliver()).toMatchObject({ posted: 1, errors: [] });
+    expect(started.mock.calls.at(-1)![0].brief).toContain(RULE_TEMPLATES['delivery-readback'].instruction);
+    expect(started.mock.calls.at(-1)![0].brief).not.toContain(RULE_TEMPLATES['handoff-continuity'].instruction);
+    expect(calls.filter(prompt => prompt.includes('Manage this project request')).at(-1)).toContain('"status":"Approved"');
+    await updateHubRules(google, 'hub-test', { kind: 'status', id: 'delivery-readback', status: 'Retired' });
+    addThread('after-retirement', route.tabId, 'Explain the fictional report checks once more.');
+    expect(await deliver()).toMatchObject({ posted: 1, errors: [] });
+    expect(started.mock.calls.at(-1)![0].brief).not.toContain(RULE_TEMPLATES['delivery-readback'].instruction);
+  });
+});
+
+
+it('dispatches from an older Hub without rejecting unrelated benign guidance or exposing local-only lines', async () => {
+  const route = await createProject();
+  document.tabs.push(textTab('legacy-global', 'Global Rules', 'Keep progress concise.\nUse https://example.test/guide for public report format.\nLocal-only note: /tmp/fictional-source\n'));
+  useWorker = true;
+  addThread('legacy-rules-work', route.tabId, 'Explain the report format.');
+  expect(await deliver()).toMatchObject({ posted: 1, errors: [] });
+  expect(started.mock.calls.at(-1)![0].brief).toContain('Keep progress concise.');
+  expect(started.mock.calls.at(-1)![0].brief).toContain('https://example.test/guide');
+  expect(started.mock.calls.at(-1)![0].brief).not.toContain('/tmp/fictional-source');
 });

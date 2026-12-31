@@ -1,3 +1,4 @@
+import { ruleTemplateKey } from '../google/hubRules.js';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, rename } from 'node:fs/promises';
@@ -15,8 +16,8 @@ const text = z.string().min(1).max(65536);
 // Records written before provider selection existed always belonged to Codex.
 const provider = z.enum(['codex', 'claude']).optional();
 const plan = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('project'), projectId: id, title: z.string().trim().min(1).max(100), reply: text, agreement: projectAgreementDecisionSchema.optional() }).strict(),
-  z.object({ action: z.literal('reply'), reply: text, agreement: projectAgreementDecisionSchema.optional() }).strict(),
+  z.object({ action: z.literal('project'), projectId: id, title: z.string().trim().min(1).max(100), reply: text, agreement: projectAgreementDecisionSchema.optional(), ruleProposal: ruleTemplateKey.optional() }).strict(),
+  z.object({ action: z.literal('reply'), reply: text, agreement: projectAgreementDecisionSchema.optional(), ruleProposal: ruleTemplateKey.optional() }).strict(),
 ]);
 export const projectPlan = plan;
 const route = z.object({ pmRecord: projectRecordBinding.optional(), projectId: id, title: text, tabId: id.optional(), tabCreating: z.boolean().optional(), tabCreatingParentId: id.optional(), provider, threadId: text, path: text }).strict();
@@ -38,7 +39,7 @@ const request = z.object({
   brief: text.optional(), projectReady: z.boolean().optional(), tabReady: z.boolean().optional(),
   workerError: text.optional(), workerStarted: z.boolean().optional(), review: text.optional(), accepted: z.boolean().optional(),
   reply: text.optional(), posted: text.optional(), outcomeRecorded: z.boolean().optional(),
-  agreement: projectAgreementDecisionSchema.optional(), workflow: workflowSchema.optional(), projectRecord: projectRecordReceipt.optional(),
+  ruleReminders: z.array(ruleTemplateKey).max(3).optional(), ruleReminder: ruleTemplateKey.optional(), agreement: projectAgreementDecisionSchema.optional(), workflow: workflowSchema.optional(), projectRecord: projectRecordReceipt.optional(),
   archiveRevision: z.object({ id: z.string(), brief: text, corrections: archiveCorrections }).strict().optional(),
   archiveRound: z.number().int().nonnegative().optional(),
   archivePlan: z.object({ provider: z.enum(['codex', 'claude']), review: z.enum(['self', 'independent']),

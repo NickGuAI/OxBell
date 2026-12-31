@@ -43,6 +43,7 @@ export const HUB_HELP = `oxbell hub - The Google Doc where you give work to your
 Usage:
   oxbell hub ensure [--json]
   oxbell hub show [--json]
+  oxbell hub rules --help
 
 ensure copies the Hub template into the OxBell Drive folder when there is no
 Hub yet: one Google Doc named "${HUB_TITLE}" with README, Post Office and
@@ -56,6 +57,7 @@ show prints the recorded Hub's link and account without contacting Google.
 Exit status: 0 ready, 2 no finished Hub yet (see the hint), 1 error.`;
 
 export async function handleHubCommand(args: string[], home = oxbellHome()): Promise<number> {
+  if (args[0] === 'rules') return (await import('./hubRules.js')).handleHubRules(args.slice(1), { home });
   const json = args.includes('--json');
   const [action, ...extra] = args.filter((arg) => arg !== '--json');
   const print = (value: object, text: string) => console.log(json ? JSON.stringify(value) : text);

@@ -22,7 +22,7 @@ The Hub is one Google Doc with tabs: the user gives work by commenting on it, an
 | --- | --- | --- |
 | README | What the Hub is for, who may trigger agents, workspace hygiene | The owner; OldBlue keeps the list in step |
 | Post Office | Its rules, then Calendar, Emails and Chats: what needs the owner's review | OldBlue |
-| Projects | The Global Rules, then the Projects list, and an Inbox and Message to post for Projects without a PM | OldBlue; the owner decides the rules |
+| Projects | Global, OldBlue, PM and Common Rules, then the Projects list, and an Inbox and Message to post for Projects without a PM | OldBlue; the owner decides the rules |
 | template, under Projects | The page every new Project starts from: PM line, Project Level Rules, Inbox, Message to post, Workstreams | Nobody: it is copied, never worked in |
 | One page per Project, under Projects | Its rules, Inbox, drafts and workstreams | That Project's PM |
 | [template/pm-doc.md](template/pm-doc.md) | One PM Doc per Project, the PM's working record | The PM, at its setup |
@@ -79,3 +79,12 @@ search the OxBell folder: Google Docs named "OxBell Hub"        stop: restore it
 | Making the Hub, printing the link: `oxbell hub ensure` (setup runs it), `oxbell hub show` | Built (f) |
 | Delivering comments and posting answers: `oxbell hub watch` | Built (f): `--once` runs one pass; `oxbell hub watch` ensures its one-minute schedule. The PM returns a correlated answer envelope and the watcher posts it once in the original thread. See the [operating guide](../docs/HUB-WATCH.md) |
 | Checking comment authors | The authenticated owner stays enabled; guest chips require verified Google profile identity. Access sync is read-only and never expands the list. See [author rules](../docs/HUB-WATCH.md#who-triggers-work). |
+
+## Editable starter and Common Rules
+
+`Projects → PM reminder → OldBlue proposal → operator approval → later dispatch`
+
+New Hubs include portable role rules and an inactive fictional Common Rules example.
+Existing Hubs keep all edits; `oxbell hub rules ensure` adds only missing sections.
+Use [Common Rules](../docs/COMMON-RULES.md) for generation, adoption, precedence,
+deduplication and the limits of role guidance.
