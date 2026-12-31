@@ -21,6 +21,13 @@ Google/Hub setup to optional private archive configuration. `guidedSetup.ts` and
 engine login, Google credentials and GitHub access. Real browser consent remains
 part of the user's first run.
 
+Google first-install and diagnostic tests use fake CLI results: missing OAuth
+clients, disabled product/MCP services, missing scopes, incompatible comment
+commands, wrong accounts, and content-free read reports. The optional Stagehand
+helper tests cover fixed console URLs, explicit opening and cancellation, without
+launching a browser or changing Cloud settings. Live consent and comment writes
+remain outside that evidence.
+
 The `oxbell` package contains the native default path
 (`packages/oxbell/src/native/`) and the OxBell modules listed below. It carries
 no HappyHerd runtime: no sync server, daemon, agent runners or their commands.
@@ -88,6 +95,7 @@ under `packages/*/src/` needs a row, and every path named must exist.
 
 | Task point | Module folders | What CI proves | Tests |
 | --- | --- | --- | --- |
+| e. Google first-install guide and doctor | `packages/oxbell/src/google/`, `packages/oxbell/src/native/`, `packages/oxbell/bin/` | Offline setup guidance names both product and MCP services; fresh OAuth setup and renewal preserve consent and account checks. Doctor reports versions and read results without printing content or writing comments. The optional local browser helper navigates only fixed console URLs after opt-in and closes on cancellation. | `packages/oxbell/src/native/authGoogle.test.ts`, `packages/oxbell/src/native/google.test.ts`, `packages/oxbell/test/google-console.test.mjs`, `packages/oxbell/test/runtime-package.test.mjs` |
 | e. Google route and Drive folder | `packages/oxbell/src/google/`, `packages/oxbell/src/commands/` | Calls run only as the checked account; gwscli is found on PATH as npm installs it on each system; its errors become typed results; no prompt can hang a call, and a call past its time limit stops; flags are passed one by one. The managed OxBell folder is found, adopted or created once per account, reused by its saved ID, never chosen between two matches, and its record is readable only by its owner. The sign-in list includes every Google command called by the source, including `drive get_file_permissions` for the credentials store. Trash uses the shared sign-in and checked account, accepts an empty success response, and preserves access, missing-file, rate-limit and approval errors. `oxbell drive`, renamed from `context-folder`, keeps that folder through the adapter in the OxBell home: it runs nothing without a chosen account, saves the account only on success, lists duplicates without saving, and names the setup step when gwscli is missing or signed out; its fake gwscli sits on PATH as npm places it on each system, and the router, the hints, agent guidance, every credentials file and `docs/CREDENTIALS.md` name only `oxbell drive`. `readGoogleSelection` gives other commands the saved account and folder with their record, `not-set-up` before the first save, and `failed` for a damaged record, which it leaves in place. | `packages/oxbell/src/google/gwscli.test.mjs`, `packages/oxbell/src/google/workspace.test.mjs`, `packages/oxbell/src/google/managedFolder.test.mjs`, `packages/oxbell/src/commands/drive.test.ts` |
 
 The role-alignment implementation and its existing fixture changes have not been

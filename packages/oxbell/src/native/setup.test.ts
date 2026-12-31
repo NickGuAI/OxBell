@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Gwscli, fail } from '../google/gwscli.js';
 import { managedFolderStore } from '../google/managedFolder.js';
 import { hubStore } from '../google/hub.js';
+import { bindOwnerIdentity } from '../google/ownerIdentity.js';
 import { HUB_LAYOUT } from '../google/hubTemplate.js';
 import { setupNative, type NativeSetupDependencies } from './setup.js';
 import { handleNativeSetup } from './command.js';
@@ -125,6 +126,20 @@ const onboardingWrites = () => call.mock.calls.filter(([, tool, flags]) => tool 
   && (flags?.requests as string[]).some(raw => JSON.parse(raw).insertComment));
 
 describe('plain native setup', () => {
+  it('keeps command-discovery failure before comment intent and supports explicit binding after repair', async () => {
+    let supported = false;
+    const inspectCommand = vi.fn(async () => supported ? { ok: true as const, value: true as const } : fail('unsupported-command', 'missing update_doc'));
+    dependencies.google = account => ({ account, call, inspectCommand });
+    await expect(setupNative({ home }, dependencies)).rejects.toMatchObject({ code: 'google-preflight' });
+    expect(inspectCommand).toHaveBeenCalledWith('docs', 'update_doc');
+    expect(onboardingWrites()).toHaveLength(0);
+    await expect(readFile(join(home, 'google', 'owner-identity.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    supported = true;
+    await bindOwnerIdentity(home, dependencies.google(ACCOUNT));
+    await setupNative({ home }, dependencies);
+    expect(onboardingWrites()).toHaveLength(1);
+    expect(run).toHaveBeenCalledOnce();
+  });
   it('rejects a saved OldBlue provider change before Google authorization or mutations', async () => {
     await setupNative({ home, provider: 'claude' }, dependencies);
     call.mockClear();

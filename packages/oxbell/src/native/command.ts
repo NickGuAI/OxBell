@@ -146,6 +146,9 @@ Codex thread names/history are registered; desktop visibility is unverified.
 No OxBell account, bundled server, daemon or second terminal is required.
 --independent prepares native sessions only, without Google or a Hub.
 Optional --credentials supplies a Google OAuth client if Workspace needs one.
+For first-install Cloud services and OAuth client steps: oxbell google setup.
+For a failed comment operation: oxbell google doctor [--file DOCUMENT_ID].
+An optional console guide is available with oxbell google console --help.
 oxbell pm send resumes a native PM.`;
 
 export interface NativeSetupIO {

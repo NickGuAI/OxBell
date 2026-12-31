@@ -12,7 +12,7 @@ after(cleanup);
 const HUB = { account: OWNER, id: 'HUB1', filled: true };
 const identityPath = home => join(home, 'google', 'owner-identity.json');
 const saved = home => JSON.parse(readFileSync(identityPath(home), 'utf8'));
-const requests = calls => calls.filter(([service, tool]) => service === 'docs' && tool === 'update_doc');
+const requests = calls => calls.filter(args => args[0] === 'docs' && args[1] === 'update_doc' && !args.includes('--help'));
 const paragraph = (text, extra = {}) => ({ paragraph: {
   elements: [{ startIndex: 1, textRun: { content: text } }], ...extra,
 } });
@@ -37,6 +37,31 @@ async function homeWithHub(hub = HUB) {
 const rejectsCode = (operation, code) => assert.rejects(operation, error => error.code === code);
 
 describe('owner identity from the direct Docs comment write', () => {
+  it('keeps a missing command before the pending receipt and permits explicit retry after repair', async () => {
+    const home = await homeWithHub();
+    const fake = fakeGwscli(scenario({ 'docs update_doc --help': { stderr: 'Error: unknown command update_doc', code: 1 } }));
+    await assert.rejects(bindOwnerIdentity(home, fake.gwscli), error => error.code === 'google-preflight'
+      && error.message.includes('oxbell access bind-owner'));
+    assert.equal(existsSync(identityPath(home)), false);
+    assert.equal(requests(fake.calls()).length, 0);
+    const repaired = fakeGwscli(scenario());
+    assert.deepEqual(await bindOwnerIdentity(home, repaired.gwscli), { bound: true, reused: false });
+    assert.equal(requests(repaired.calls()).length, 1);
+  });
+  for (const response of [
+    { stderr: 'Error: Unknown name "insertComment" at requests[0]', code: 1 },
+    { stdout: { replies: [{ errors: ['Unknown name "insertComment" at requests[0]'] }] } },
+  ]) {
+    it('explains an incompatible comment request and keeps uncertain writes from replaying', async () => {
+      const home = await homeWithHub();
+      const fake = fakeGwscli(scenario({ 'docs update_doc': response }));
+      await assert.rejects(bindOwnerIdentity(home, fake.gwscli), error => error.code === 'owner-identity-uncertain'
+        && error.message.includes('unsupported-command') && error.message.includes('gwscli version'));
+      assert.equal(saved(home).status, 'pending');
+      await rejectsCode(bindOwnerIdentity(home, fake.gwscli), 'owner-identity-uncertain');
+      assert.equal(requests(fake.calls()).length, 1);
+    });
+  }
   it('binds the real nested receipt, keeps it private, and reuses it without another write', async () => {
     const home = await homeWithHub();
     const fake = fakeGwscli(scenario());

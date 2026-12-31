@@ -40,6 +40,11 @@ export const SIGN_IN = `gwscli auth login ${OXBELL_COMMANDS.map((command) => `"$
 export type GoogleErrorKind =
   | 'no-account' // OxBell has no selected Google account; nothing ran
   | 'not-installed' // gwscli is not on PATH, or the given path does not exist
+  | 'not-configured' // no OAuth client is configured
+  | 'service-disabled' // product API or companion MCP service is disabled
+  | 'missing-scopes' // the current token lacks a required command scope
+  | 'unsupported-command' // the installed CLI or service rejects this operation
+  | 'unsupported-file' // this file type cannot supply comment threads
   | 'not-signed-in' // gwscli has no valid sign-in for this command
   | 'wrong-account' // gwscli is signed in, but not as the selected account
   | 'no-access' // Google refused access to the item
@@ -61,7 +66,12 @@ export type GoogleFailure = { ok: false; error: GoogleError };
 
 const HINTS: Record<GoogleErrorKind, string> = {
   'no-account': 'Choose the Google account OxBell should use, then try again.',
-  'not-installed': 'Install Google\'s official Workspace CLI: npm install -g @googleworkspace/gwscli (see https://developers.google.com/workspace/guides/workspace-cli).',
+  'not-installed': 'Install Google\'s official Workspace CLI: npm install -g @googleworkspace/gwscli with Node.js 22+, or use the official binary installer on Node.js 20 (see https://developers.google.com/workspace/guides/workspace-cli).',
+  'not-configured': 'Run oxbell google setup for Cloud and OAuth client steps, then oxbell setup --credentials /path/to/client_secret.json. Keep that file private.',
+  'service-disabled': 'Run oxbell google setup. Enable the product API AND its companion MCP service in the project owning your OAuth client; People needs only people.googleapis.com. Changes remain yours to approve.',
+  'missing-scopes': `Review the command grants with gwscli auth status, then authorize the missing grants in your terminal: ${SIGN_IN}`,
+  'unsupported-command': 'Run gwscli version and inspect the failing command with --help and --schema. Use the official installation/update guide at https://developers.google.com/workspace/guides/workspace-cli. Do not retry an uncertain comment write; inspect its thread first.',
+  'unsupported-file': 'Use a native Google Doc for the Hub. Drive comment reads support Google Docs, Sheets and Slides; enabling an API does not add comment support to other file types.',
   'not-signed-in': `Sign in once, in your own terminal: ${SIGN_IN}`,
   'wrong-account': 'Run gwscli auth logout, then sign in again as the account OxBell uses.',
   'no-access': 'Ask the owner for access, or use an item this account can open.',
@@ -80,6 +90,10 @@ export function fail(kind: GoogleErrorKind, message: string): GoogleFailure {
 // the rest are Google API status names and HTTP codes. Order matters: Drive
 // reports rate limits with HTTP 403.
 const PATTERNS: ReadonlyArray<readonly [GoogleErrorKind, RegExp]> = [
+  ['service-disabled', /SERVICE_DISABLED|accessNotConfigured|(?:API|service).{0,100}(?:has not been used|is disabled|not enabled)/i],
+  ['not-configured', /gwscli auth setup|(?:oauth|client).{0,50}(?:not configured|not found|missing)|no.{0,20}(?:oauth client|client credentials)/i],
+  ['missing-scopes', /ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient authentication scopes|insufficient_scope/i],
+  ['unsupported-command', /unknown (?:command|tool)|(?:unknown name|unrecognized field).{0,60}(?:insertComment|addCommentReply)|(?:insertComment|addCommentReply).{0,60}(?:not supported|unsupported)/i],
   ['not-signed-in', /no valid cached token|failed to obtain token|gwscli auth login|refresh token is not set|invalid_grant|UNAUTHENTICATED|\b401\b/i],
   ['needs-approval', /confirmation (?:input|choice)/i],
   ['rate-limited', /RESOURCE_EXHAUSTED|rate ?limit|dailyLimitExceeded|too many requests|\b429\b/i],
@@ -195,6 +209,8 @@ export interface GwscliOptions {
 export interface Gwscli {
   /** The selected account. */
   readonly account: string | undefined;
+  /** Discover a command with --help only; never executes the operation. */
+  inspectCommand?(service: string, tool: string): Promise<GoogleResult<true>>;
   /** Optional trusted People API transport under existing scopes only. Must
    * request personFields=emailAddresses, sources=READ_SOURCE_TYPE_PROFILE and
    * return Google's unflattened resourceName/emailAddresses/metadata. The
@@ -211,6 +227,16 @@ export interface Profile {
   emailAddress: string;
   /** The display name, when Google gives one. */
   name?: string;
+}
+
+/** Safe version evidence; discard unexpected text rather than printing subprocess output. */
+export async function gwscliVersion(options: Omit<GwscliOptions, 'account'> = {}): Promise<GoogleResult<string>> {
+  const env = options.env ?? process.env;
+  const file = locate(options, env);
+  if (!file.ok) return file;
+  const exit = await run(file.value, ['version'], env, options.timeoutMs ?? 15_000);
+  const version = exit.stdout.trim().match(/^(?:gwscli(?: version)?[: ]+)?(\d+\.\d+\.\d+(?:\.\d+)?)$/i)?.[1];
+  return exit.code === 0 && version ? { ok: true, value: version } : fail('failed', 'Could not read the installed gwscli version.');
 }
 
 function locate(options: Omit<GwscliOptions, 'account'>, env: NodeJS.ProcessEnv): GoogleResult<string> {
@@ -274,6 +300,16 @@ export function createGwscli(options: GwscliOptions): Gwscli {
 
   return {
     account,
+    async inspectCommand(service, tool) {
+      if (!account) return fail('no-account', 'No Google account is selected.');
+      const file = locate(options, env);
+      if (!file.ok) return file;
+      const check = await verify(file.value);
+      if (!check.ok) return check;
+      const exit = await run(file.value, [service, tool, '--help'], env, options.timeoutMs ?? 30_000);
+      if (exit.code === 0) return { ok: true, value: true };
+      return fail(classify(`${exit.stderr}\n${exit.stdout}`), 'Google command discovery failed before any write was attempted.');
+    },
     async readPersonProfile(resourceName) {
       const unavailable = (): GoogleFailure => ({ ok: false, error: { kind: 'no-access',
         message: 'A trusted Google People profile is unavailable under the existing account scopes.',

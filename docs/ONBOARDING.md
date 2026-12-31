@@ -9,6 +9,13 @@ Follow the prompts to select an engine, install it if needed and sign in.
 Setup then connects Google, creates the Hub and OldBlue, and schedules the
 comment checks and memory jobs. Run `oxbell setup` again to resume.
 
+For a new Google Cloud project, `oxbell google setup` prints the product and
+companion MCP services, Desktop OAuth client and consent steps. Then run
+`oxbell setup --credentials FILE`. For comment errors, `oxbell google doctor`
+reports account, version and read capability without posting a test comment.
+The [Google guide](GOOGLE.md) includes an optional Stagehand console helper
+and a manual browser path.
+
 After core setup, choose whether to configure a private GitHub archive (UWA).
 The guide asks for the repository, Q&A category and named credential, then
 asks separately which memory labels may be uploaded. You can skip UWA and

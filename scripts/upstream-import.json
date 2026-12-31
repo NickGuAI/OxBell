@@ -351,6 +351,10 @@
         "reason": "OxBell npm package README: the native default path, workers, desktop apps; OxBell carries no HappyHerd runtime."
       },
       {
+        "path": "packages/oxbell/bin/google-console.mjs",
+        "reason": "Optional Stagehand console navigation with explicit operator opt-in and manual settings."
+      },
+      {
         "path": "packages/oxbell/bin/oxbell.mjs",
         "reason": "OxBell launcher: runs every command in the native module graph (dist/native/cli.js). Bare oxbell runs native setup."
       },
@@ -747,6 +751,10 @@
         "reason": "Binds the Hub owner to Google's stable user identity from an authenticated setup comment response, with private receipts and explicit retrofit."
       },
       {
+        "path": "packages/oxbell/src/google/setupGuide.ts",
+        "reason": "Offline Google Cloud product and MCP service and OAuth client setup guidance."
+      },
+      {
         "path": "packages/oxbell/src/google/testing/fake-gwscli.mjs",
         "reason": "Existing OxBell module or memory helper retained from main."
       },
@@ -997,6 +1005,14 @@
       {
         "path": "packages/oxbell/src/native/desktop.ts",
         "reason": "Native default path: names native Codex threads through the Codex app server and reports history listing without claiming desktop visibility."
+      },
+      {
+        "path": "packages/oxbell/src/native/google.test.ts",
+        "reason": "Offline Google diagnostics, account boundaries and content-free output tests."
+      },
+      {
+        "path": "packages/oxbell/src/native/google.ts",
+        "reason": "Google setup guidance and read-only version, account and comment diagnostics."
       },
       {
         "path": "packages/oxbell/src/native/guidedSetup.test.ts",
@@ -1273,6 +1289,10 @@
       {
         "path": "packages/oxbell/src/testing/unit.setup.ts",
         "reason": "OxBell executable, home isolation, process identity or user-facing command guidance."
+      },
+      {
+        "path": "packages/oxbell/test/google-console.test.mjs",
+        "reason": "Fixture-only optional browser navigation, consent and cancellation tests."
       },
       {
         "path": "packages/oxbell/test/memory-package.test.mjs",

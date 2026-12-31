@@ -6,6 +6,34 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { OWNER_AUTHOR } from '../packages/oxbell/src/google/testing/ownerIdentity.mjs';
 
+test('Google command discovery stays read-only before and after the fixture Hub exists', t => {
+  const root = mkdtempSync(join(tmpdir(), 'oxbell-google-discovery-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'google/testing'), { recursive: true });
+  copyFileSync(new URL('e2e-google.mjs', import.meta.url), join(root, 'e2e-google.mjs'));
+  copyFileSync(new URL('../packages/oxbell/src/google/testing/fake-gwscli.mjs', import.meta.url), join(root, 'google/testing/fake-gwscli.mjs'));
+  const scenario = JSON.stringify({ 'docs update_doc': { stderr: 'Unexpected write', code: 1 } });
+  writeFileSync(join(root, 'scenario.json'), scenario);
+  const documentFile = join(root, 'document.json');
+  const document = JSON.stringify({ documentId: 'fixture-hub', revisionId: '2', comments: [], tabs: [] });
+  const discover = (service, tool) => spawnSync(process.execPath, [join(root, 'e2e-google.mjs'), service, tool, '--help'],
+    { env: { FAKE_GWSCLI_DIR: root, OXBELL_E2E_NATIVE: '1' }, encoding: 'utf8', timeout: 5000 });
+  for (const exists of [false, true]) {
+    if (exists) writeFileSync(documentFile, document);
+    for (const [service, tool] of [['docs', 'update_doc'], ['drive', 'add_comment_reply']]) {
+      const result = discover(service, tool);
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /Usage:/);
+    }
+    assert.notEqual(discover('docs', 'not_a_tool').status, 0, 'Unknown commands must still fail');
+    assert.equal(readFileSync(join(root, 'scenario.json'), 'utf8'), scenario, 'Discovery must not rewrite the scenario');
+    if (exists) assert.equal(readFileSync(documentFile, 'utf8'), document, 'Discovery must not change revisions or comments');
+  }
+  const calls = readFileSync(join(root, 'calls.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(calls.length, 6);
+  assert.ok(calls.every(call => call.length === 3 && call[2] === '--help'));
+});
+
 test('setup Google fixture accepts email-only inserts, rejects names, and returns resolved names on reads', t => {
   const root = mkdtempSync(join(tmpdir(), 'oxbell-google-people-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

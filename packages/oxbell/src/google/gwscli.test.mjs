@@ -3,13 +3,18 @@ import { chmodSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from '
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { OXBELL_COMMANDS, SIGN_IN, classify, createGwscli, findGwscli, gwscliCommand, signedInProfile, toArgs } from '../../dist/google/gwscli.js';
+import { OXBELL_COMMANDS, SIGN_IN, classify, createGwscli, findGwscli, gwscliCommand, gwscliVersion, signedInProfile, toArgs } from '../../dist/google/gwscli.js';
 import { FAKE_GWSCLI, OWNER, PROFILE, cleanup, failure, fakeGwscli, temporaryDirectory } from './testing/fake.mjs';
 
 after(cleanup);
 const NO_FILES = { stdout: { files: [] } };
 
 describe('account', () => {
+  it('discovers the comment write command using help without executing it', async () => {
+    const { gwscli, calls } = fakeGwscli({});
+    assert.deepEqual(await gwscli.inspectCommand('docs', 'update_doc'), { ok: true, value: true });
+    assert.deepEqual(calls(), [PROFILE, ['docs', 'update_doc', '--help']]);
+  });
   for (const account of [undefined, '', '   ']) {
     it(`runs nothing when no account is selected (${JSON.stringify(account)})`, async () => {
       const { gwscli, calls } = fakeGwscli({ 'drive search_files': NO_FILES }, { account });
@@ -48,6 +53,17 @@ describe('account', () => {
 });
 
 describe('who is signed in', () => {
+  it('reads only the version and discards unexpected subprocess output', async () => {
+    for (const stdout of ['gwscli version: 1.0.24.1047115588', '1.0.24.1047115588']) {
+      const { env, calls } = fakeGwscli({ version: { stdout } });
+      assert.deepEqual(await gwscliVersion({ executable: FAKE_GWSCLI, env }), { ok: true, value: '1.0.24.1047115588' });
+      assert.deepEqual(calls(), [['version']]);
+    }
+    const { env } = fakeGwscli({ version: { stdout: 'private-output-sentinel' } });
+    const result = await gwscliVersion({ executable: FAKE_GWSCLI, env });
+    assert.equal(result.ok, false);
+    assert.doesNotMatch(JSON.stringify(result), /private-output-sentinel/);
+  });
   it('names the signed-in account without needing a selected one', async () => {
     const { env, calls } = fakeGwscli({});
     assert.deepEqual(await signedInProfile({ executable: FAKE_GWSCLI, env }), { ok: true, value: { emailAddress: OWNER, name: 'Owner' } });
@@ -114,6 +130,11 @@ describe('errors', () => {
   // The first and last messages are gwscli's own, as printed by 1.0.24; the
   // others wrap Google API errors the way gwscli wraps a failed tool call.
   const cases = [
+    ['not-configured', 'Error: OAuth client not configured. Run gwscli auth setup'],
+    ['service-disabled', 'Error: PERMISSION_DENIED: SERVICE_DISABLED: docsmcp.googleapis.com is disabled'],
+    ['missing-scopes', 'Error: 403 ACCESS_TOKEN_SCOPE_INSUFFICIENT: insufficient authentication scopes'],
+    ['unsupported-command', 'Error: unknown command read_file_content'],
+    ['unsupported-command', 'Error: Invalid JSON payload received. Unknown name "insertComment" at requests[0]'],
     ['not-signed-in', 'Error: failed to obtain token source: no valid cached token found. Run `gwscli auth login drive search_files` before rerunning this command'],
     ['no-access', 'Error: failed calling tool "search_files" on server "drive": PERMISSION_DENIED: The caller does not have permission'],
     ['rate-limited', 'Error: failed calling tool "search_files" on server "drive": 403 rateLimitExceeded: Rate Limit Exceeded'],

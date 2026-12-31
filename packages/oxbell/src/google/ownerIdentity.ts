@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { z } from 'zod';
-import { createGwscli, type Gwscli } from './gwscli.js';
+import { classify, createGwscli, fail, type Gwscli } from './gwscli.js';
 import { readHub, type SavedHub } from './hub.js';
 import { withNativeLock } from '../native/lock.js';
 import { missingNativeFile, nativeDirectory, readNativeFile, writeNativeFile } from '../native/nativeMemoryFiles.js';
@@ -17,7 +17,7 @@ const binding = z.discriminatedUnion('status', [
 ]);
 const pathFor = (home: string) => join(home, 'google', 'owner-identity.json');
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-const uncertain = () => new NativeError('owner-identity-uncertain', 'The owner identity write is unconfirmed. Keep its private receipt and inspect the README setup comment before recovery. OxBell will not repeat the write or infer identity from comments.');
+const uncertain = (hint?: string) => new NativeError('owner-identity-uncertain', `The owner identity write is unconfirmed. Keep its private receipt and inspect the README setup comment before recovery. OxBell will not repeat the write or infer identity from comments.${hint ? ` ${hint}` : ''}`);
 
 async function readBinding(home: string, hub: SavedHub) {
   let bytes: Buffer;
@@ -70,6 +70,8 @@ export async function bindOwnerIdentity(home: string, injected?: Gwscli): Promis
       .find(item => Number.isSafeInteger(item.startIndex) && Number(item.startIndex) >= 1 && string(record(item.textRun).content).trim());
     const revision = string(doc.revisionId);
     if (!tabId || !element || !revision) throw new NativeError('owner-identity-unavailable', 'The README has no verified text anchor or document revision for the setup comment.');
+    const command = await google.inspectCommand?.('docs', 'update_doc');
+    if (command && !command.ok) throw new NativeError('google-preflight', `Google comment command discovery failed (${command.error.kind}) before the write. ${fail(command.error.kind, '').error.hint} After fixing it, run oxbell access bind-owner, then oxbell setup. No pending identity receipt was created.`);
     // Intent is durable before any write. A lost response cannot be recovered
     // from user-editable comment reads, and must never trigger another write.
     const pending = { version: 1 as const, account: hub.account, hubId: hub.id, status: 'pending' as const };
@@ -81,8 +83,13 @@ export async function bindOwnerIdentity(home: string, injected?: Gwscli): Promis
         range: { tabId, startIndex: element.startIndex, endIndex: Number(element.startIndex) + 1 },
       } })],
     });
-    if (!result.ok) throw uncertain();
+    if (!result.ok) throw uncertain(`Google reported ${result.error.kind}. ${fail(result.error.kind, '').error.hint}`);
     const replies = array(record(result.value).replies);
+    const errors = replies.flatMap(reply => Array.isArray(reply.errors) ? reply.errors : []);
+    if (errors.length) {
+      const kind = classify(JSON.stringify(errors));
+      throw uncertain(`Google reported ${kind}. ${fail(kind, '').error.hint}`);
+    }
     const apiReplies = replies.flatMap(reply => array(reply.api_replies));
     if (replies.length !== 1 || (replies[0]?.errors !== undefined
       && (!Array.isArray(replies[0].errors) || replies[0].errors.length !== 0)) || apiReplies.length !== 1) throw uncertain();

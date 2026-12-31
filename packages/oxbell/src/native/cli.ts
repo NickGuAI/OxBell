@@ -56,6 +56,9 @@ Provider and consent limits:
   Same-session concurrent commands return busy; retry after the active turn ends.
 
 Data commands (each command has its own setup and access requirements):
+  oxbell google setup     Explain Google Cloud services and OAuth client setup
+  oxbell google doctor    Read-only account, version and comment diagnostics
+  oxbell google console   Optional Stagehand console guide (manual unless --open)
   oxbell drive            Show or create the OxBell Google Drive folder
   oxbell hub              Show or ensure the Hub; use hub watch for native comments
   oxbell access           Show Hub authors; sync refreshes access without editing it
@@ -152,6 +155,7 @@ export async function main(argv: readonly string[], io: CliIO = {}): Promise<num
     const { handleIndependentCommand } = await import('./command.js');
     return handleIndependentCommand(args);
   }
+  if (command === 'google') return (await import('./google.js')).handleGoogleCommand(args.slice(1), io);
   const { handleStandaloneCommand } = await import('./roleCommandsRouter.js');
   const standalone = await handleStandaloneCommand(args);
   if (standalone !== undefined) return standalone;

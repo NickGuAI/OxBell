@@ -11,10 +11,11 @@ import { setInterval } from 'node:timers';
 
 const dir = process.env.FAKE_GWSCLI_DIR;
 const args = process.argv.slice(2);
-const command = args.slice(0, 2).join(' ');
+const commandName = args => args.slice(0, 2).join(' ') + (args.includes('--help') ? ' --help' : '');
+const command = commandName(args);
 const log = join(dir, 'calls.jsonl');
 const earlier = existsSync(log)
-  ? readFileSync(log, 'utf8').split('\n').filter(Boolean).filter((line) => JSON.parse(line).slice(0, 2).join(' ') === command).length
+  ? readFileSync(log, 'utf8').split('\n').filter(Boolean).filter((line) => commandName(JSON.parse(line)) === command).length
   : 0;
 appendFileSync(log, `${JSON.stringify(args)}\n`);
 
@@ -28,7 +29,10 @@ if (command === 'docs update_doc') {
   }
 }
 
-const replies = [JSON.parse(readFileSync(join(dir, 'scenario.json'), 'utf8'))[command] ?? { stderr: `Error: unknown command "${args[1]}"`, code: 1 }].flat();
+const replies = [JSON.parse(readFileSync(join(dir, 'scenario.json'), 'utf8'))[command]
+  ?? (['docs update_doc --help', 'drive add_comment_reply --help'].includes(command)
+    ? { stdout: `Usage: gwscli ${args[0]} ${args[1]} [flags]` }
+    : { stderr: `Error: unknown command "${args[1]}"`, code: 1 })].flat();
 const reply = replies[Math.min(earlier, replies.length - 1)];
 
 if (reply.insertComment) {

@@ -7,7 +7,7 @@ function fixture(results: GoogleResult<Profile>[]) {
   const profile = vi.fn(async () => results.shift() ?? signedIn);
   const run = vi.fn(async () => true);
   const notice = vi.fn();
-  return { profile, run, notice, locate: () => '/tools/gwscli' };
+  return { profile, run, notice, locate: () => '/tools/gwscli', nodeMajor: 22 };
 }
 
 describe('native Google authorization', () => {
@@ -18,13 +18,14 @@ describe('native Google authorization', () => {
   });
 
   it('installs a missing CLI, completes all command grants, and reads the resulting account', async () => {
-    const deps = fixture([fail('not-installed', 'missing'), signedIn]);
+    const deps = fixture([fail('not-installed', 'missing'), fail('not-configured', 'missing client'), signedIn]);
     expect(await authorizeGoogle({}, deps)).toEqual(signedIn);
     expect(deps.run.mock.calls).toEqual([
       ['npm', ['install', '--global', '@googleworkspace/gwscli']],
+      ['/tools/gwscli', ['auth', 'setup']],
       ['/tools/gwscli', ['auth', 'login', ...OXBELL_COMMANDS]],
     ]);
-    expect(deps.profile).toHaveBeenCalledTimes(2);
+    expect(deps.profile).toHaveBeenCalledTimes(3);
   });
 
   it('reuses an installed sign-in without installing or prompting', async () => {
@@ -71,8 +72,28 @@ describe('native Google authorization', () => {
   });
 
   it('does not proceed when installation did not expose an executable', async () => {
-    const deps = fixture([fail('not-installed', 'missing')]);
+    const deps = fixture([fail('not-installed', 'missing'), fail('not-signed-in', 'missing token')]);
     expect(await authorizeGoogle({}, { ...deps, locate: () => undefined })).toMatchObject({ ok: false, error: { kind: 'not-installed' } });
     expect(deps.run).toHaveBeenCalledOnce();
+  });
+
+  it('does not attempt the Node 22+ npm launcher on Node 20', async () => {
+    const deps = fixture([fail('not-installed', 'missing')]);
+    expect(await authorizeGoogle({}, { ...deps, nodeMajor: 20 })).toMatchObject({ ok: false, error: { kind: 'not-installed' } });
+    expect(deps.run).not.toHaveBeenCalled();
+    expect(deps.notice.mock.calls.flat().join('\n')).toContain('official binary');
+  });
+
+  it('keeps client replacement out of command-grant renewal', async () => {
+    const deps = fixture([signedIn, signedIn]);
+    expect(await authorizeGoogle({ force: true, credentials: '/missing/client.json' }, deps)).toEqual(signedIn);
+    expect(deps.run).toHaveBeenCalledExactlyOnceWith('/tools/gwscli', ['auth', 'login', ...OXBELL_COMMANDS]);
+  });
+
+  it('stops after cancelled client setup without signing in', async () => {
+    const deps = fixture([fail('not-configured', 'missing client')]);
+    deps.run.mockResolvedValue(false);
+    expect(await authorizeGoogle({}, deps)).toMatchObject({ ok: false, error: { kind: 'not-configured' } });
+    expect(deps.run).toHaveBeenCalledExactlyOnceWith('/tools/gwscli', ['auth', 'setup']);
   });
 });
