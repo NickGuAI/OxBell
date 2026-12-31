@@ -4,6 +4,11 @@ import { NativeError, validateProjectId } from './store.js';
 
 export const WORKER_HELP = `OxBell worker controller
 
+  oxbell worker status --via ROUTE --project ID --task ID [--target ID] [--json]
+  oxbell worker start --via antigravity --project ID --task ID [--json] < brief.txt
+  oxbell worker result --via antigravity --project ID --task ID [--json]
+  oxbell worker accept --via antigravity --project ID --task ID [--json]
+
   oxbell worker writes --project ID --allow|--deny
   oxbell worker start --via codex|claude --project ID --task ID [--write-file RELATIVE_FILE ...] < brief.txt
   oxbell worker revise --via codex|claude --project ID --task ID --revision ID < corrections.txt
@@ -48,6 +53,25 @@ A fixed one-shot command (worker remote-run --json) reads the request on stdin;
 it resumes only the opted-in agent, saves a bounded result and exits. No service.
 Resource admission uses each machine's settings.json and existing CPU/RAM policy.
 No connection or engine failure falls back to another machine or provider.
+
+Antigravity is opt-in and needs the installed agy CLI, already signed in.
+It analyzes the supplied brief in one fresh conversation with plan mode and
+strict headless tool approvals: no workspace reads, edits, commands or MCP
+approvals. Include all evidence in the brief. No revisions, SSH routing, PM
+sessions or automatic Hub selection use Antigravity. Its sandbox flag depends
+on platform support and is not an OxBell OS containment guarantee. The user's
+provider configuration remains owned by agy; no configuration is rewritten.
+An unsupported CLI is refused by its help flags before the task is sent.
+
+Status reads saved state and a published result without starting any CLI or PM.
+resultAvailable means a bounded result exists, not PM approval or acceptance.
+HappyHerd queued means only message acknowledgement, never completed work.
+Its result file is the worker's declared handoff, not proof its session stopped.
+The OxBell project binding is local; no HappyHerd account Project is assigned.
+HappyHerd uses its existing provider permissions and needs installation, daemon
+and sign-in separately. Missing optional tools never change standalone defaults.
+Interrupting the controller does not prove a HappyHerd session stopped; inspect
+the saved session before retrying. Uncertain creation is never redispatched.
 
 Explicit controller actions: start -> result -> accept.
 First create the independent PM with oxbell setup --independent --project ID
@@ -132,8 +156,8 @@ export async function handleWorkerCommand(args: readonly string[], io: WorkerIO 
     const action = positionals[1];
     if (positionals[0] !== 'worker' || positionals.length > 2
       || new Set(options).size !== options.length
-      || (action !== undefined && action !== 'start' && action !== 'result' && action !== 'accept' && action !== 'writes' && action !== 'revise')) {
-      throw new NativeError('usage', 'Use oxbell worker start, result or accept. Run oxbell worker --help.');
+      || (action !== undefined && action !== 'start' && action !== 'result' && action !== 'accept' && action !== 'writes' && action !== 'revise' && action !== 'status')) {
+      throw new NativeError('usage', 'Use oxbell worker start, status, result or accept. Run oxbell worker --help.');
     }
     if (values.help) {
       print(json ? JSON.stringify({ help: WORKER_HELP }) : WORKER_HELP);
@@ -153,8 +177,8 @@ export async function handleWorkerCommand(args: readonly string[], io: WorkerIO 
     if (values.allow !== undefined || values.deny !== undefined
       || (values['write-file'] && (action !== 'start' || !['codex', 'claude'].includes(values.via ?? '')))
       || (values.revision !== undefined && action !== 'revise')) throw new NativeError('usage', 'Write selection is only available when starting a local native worker.');
-    if (!action || (values.via !== 'happyherd' && values.via !== 'codex' && values.via !== 'claude' && values.via !== 'ssh') || !values.project || !values.task) {
-      throw new NativeError('usage', 'Select start, result or accept with --via happyherd|codex|claude|ssh --project ID --task ID.');
+    if (!action || (values.via !== 'happyherd' && values.via !== 'codex' && values.via !== 'claude' && values.via !== 'antigravity' && values.via !== 'ssh') || !values.project || !values.task) {
+      throw new NativeError('usage', 'Select start, status, result or accept with --via happyherd|codex|claude|antigravity|ssh --project ID --task ID.');
     }
     if (values.via === 'ssh') {
       if (!values.target || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(values.target)) throw new NativeError('usage', 'SSH requires --target ID from private native/remote.json.');
@@ -164,14 +188,22 @@ export async function handleWorkerCommand(args: readonly string[], io: WorkerIO 
       throw new NativeError('usage', 'Task ID must be 1–128 letters, digits, dots, dashes or underscores, starting with a letter or digit.');
     }
     if (values.via !== 'happyherd' && values.provider !== undefined) {
-      throw new NativeError('usage', values.via === 'ssh' ? 'SSH uses the provider pinned in its explicit agent selection; do not pass --provider.' : `Direct ${values.via === 'claude' ? 'Claude Code' : 'Codex'} workers do not take --provider. Use --via ${values.via} alone.`);
+      throw new NativeError('usage', values.via === 'ssh' ? 'SSH uses the provider pinned in its explicit agent selection; do not pass --provider.' : `Direct ${values.via === 'antigravity' ? 'Antigravity' : values.via === 'claude' ? 'Claude Code' : 'Codex'} workers do not take --provider. Use --via ${values.via} alone.`);
     }
     if (action === 'start' && values.via === 'happyherd') {
       if (!values.provider || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(values.provider)) {
         throw new NativeError('usage', 'Worker start requires --provider ENGINE for HappyHerd (for example, codex).');
       }
     } else if (values.provider !== undefined) {
-      throw new NativeError('usage', 'Worker result and accept do not take --provider or stdin.');
+      throw new NativeError('usage', 'Worker status, result and accept do not take --provider or stdin.');
+    }
+    if (action === 'status') {
+      const { readWorkerStatus } = await import('./happyherdWorker.js');
+      const result = await readWorkerStatus({ home, projectId: values.project, taskId: values.task, via: values.via,
+        ...(values.target === undefined ? {} : { target: values.target }) });
+      print(json ? JSON.stringify({ schemaVersion: 1, type: 'worker-status', via: values.via, ...result })
+        : `Worker ${result.taskId}: ${result.status}; result ${result.resultAvailable ? 'available' : 'not available'}${result.workerResult === undefined ? '' : `\n${result.workerResult}`}`);
+      return 0;
     }
     if (action === 'revise') {
       if (!values.revision || !['codex', 'claude'].includes(values.via)) throw new NativeError('usage', 'Revisions require a native provider and --revision ID.');
@@ -187,7 +219,7 @@ export async function handleWorkerCommand(args: readonly string[], io: WorkerIO 
       const brief = await (io.readStdin ?? readWorkerBrief)();
       if (Buffer.byteLength(brief, 'utf8') > MAX_BRIEF_BYTES) throw new NativeError('usage', 'The stdin brief exceeds the 64 KiB limit.');
       if (!brief.trim() || brief.includes('\0')) throw new NativeError('usage', 'Provide a non-empty text brief through stdin, without NUL bytes.');
-      const { startHappyHerdWorker, startCodexWorker, startClaudeWorker, startRemoteWorker } = await import('./happyherdWorker.js');
+      const { startHappyHerdWorker, startCodexWorker, startClaudeWorker, startAntigravityWorker, startRemoteWorker } = await import('./happyherdWorker.js');
       const { workerWriteContext } = await import('./workerWrites.js');
       const writes = values['write-file'] ? { writeFiles: values['write-file'], writeContext: () => workerWriteContext(home) } : {};
       const result = values.via === 'ssh'
@@ -196,17 +228,21 @@ export async function handleWorkerCommand(args: readonly string[], io: WorkerIO 
         ? await startCodexWorker({ home, projectId: values.project, taskId: values.task, brief, ...writes })
         : values.via === 'claude'
         ? await startClaudeWorker({ home, projectId: values.project, taskId: values.task, brief, ...writes })
+        : values.via === 'antigravity'
+        ? await startAntigravityWorker({ home, projectId: values.project, taskId: values.task, brief })
         : await startHappyHerdWorker({ home, projectId: values.project, taskId: values.task, provider: values.provider!, brief });
       print(json ? JSON.stringify({ schemaVersion: 1, type: 'worker-start', via: values.via, ...result })
         : `Worker ${result.taskId} for project ${result.projectId}: ${result.sessionId} (${result.status}${result.reused ? ', reused' : ''})`);
     } else {
-      const { finishHappyHerdWorker, finishCodexWorker, finishClaudeWorker, finishRemoteWorker } = await import('./happyherdWorker.js');
+      const { finishHappyHerdWorker, finishCodexWorker, finishClaudeWorker, finishAntigravityWorker, finishRemoteWorker } = await import('./happyherdWorker.js');
       const result = values.via === 'ssh'
         ? await finishRemoteWorker({ home, projectId: values.project, taskId: values.task, action, target: values.target! })
         : values.via === 'codex'
         ? await finishCodexWorker({ home, projectId: values.project, taskId: values.task, action })
         : values.via === 'claude'
         ? await finishClaudeWorker({ home, projectId: values.project, taskId: values.task, action })
+        : values.via === 'antigravity'
+        ? await finishAntigravityWorker({ home, projectId: values.project, taskId: values.task, action })
         : await finishHappyHerdWorker({ home, projectId: values.project, taskId: values.task, action });
       const summary = `Worker ${result.taskId} for project ${result.projectId}: ${result.sessionId} (${result.status})`;
       print(json ? JSON.stringify({ schemaVersion: 1, type: `worker-${action}`, via: values.via, ...result })

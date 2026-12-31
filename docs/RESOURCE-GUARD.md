@@ -14,7 +14,7 @@ before each launch ──► read settings.json ──► fresh sample ──►
 | --- | --- |
 | A new OldBlue or PM session, and each resumed turn: Hub comments, `oxbell pm send`, a worker's result delivered to its PM | `src/native/sessions.ts` |
 | Registering a session with Codex's desktop history | `src/native/sessions.ts` |
-| A worker start through every route (`codex`, `claude`, `happyherd`, `ssh`) | `src/native/happyherdWorker.ts` |
+| A worker start through every route (`codex`, `claude`, `antigravity`, `happyherd`, `ssh`) | `src/native/happyherdWorker.ts` |
 | The remote run on the other machine of an `ssh` worker | `src/native/remoteAgent.ts` |
 
 ## Limits and configuration

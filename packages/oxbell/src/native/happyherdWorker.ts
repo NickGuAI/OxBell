@@ -17,7 +17,7 @@ const OUTPUT_LIMIT = 256 * 1024;
 const TIMEOUT_MS = 120_000;
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 const HASH = /^[a-f0-9]{64}$/;
-type Route = 'happyherd' | 'codex' | 'claude' | 'ssh';
+type Route = 'happyherd' | 'codex' | 'claude' | 'antigravity' | 'ssh';
 type State = 'revising' | 'revision-failed' | 'failed' | 'reserved' | 'creating' | 'created' | 'queued' | 'ready' | 'delivering' | 'delivered' | 'archiving' | 'archived' | 'accepted';
 interface Worker {
   schemaVersion: 1;
@@ -120,7 +120,7 @@ function isRoleThread(provider: string, threadId: string, role?: NativeSession):
 /** A direct route names its engine; an SSH task keeps the engine its saved target names. */
 function nativeWorkerProvider(worker: Pick<Worker, 'via' | 'remoteTarget'>): unknown {
   if (worker.via === 'ssh') return object(worker.remoteTarget) ? worker.remoteTarget.provider : undefined;
-  return worker.via === 'claude' ? 'claude' : 'codex';
+  return worker.via === 'antigravity' ? 'antigravity' : worker.via === 'claude' ? 'claude' : 'codex';
 }
 async function load(folder: string, task: Task): Promise<Worker | undefined> {
   let value: unknown;
@@ -131,7 +131,7 @@ async function load(folder: string, task: Task): Promise<Worker | undefined> {
     return fail('invalid-worker', 'Cannot safely read the worker record. It has been kept unchanged.');
   }
   if (!object(value) || value.schemaVersion !== 1 || value.projectId !== task.projectId || value.taskId !== task.taskId
-    || (value.via !== undefined && value.via !== 'happyherd' && value.via !== 'codex' && value.via !== 'claude' && value.via !== 'ssh')
+    || (value.via !== undefined && value.via !== 'happyherd' && value.via !== 'codex' && value.via !== 'claude' && value.via !== 'antigravity' && value.via !== 'ssh')
     || typeof value.pmThreadId !== 'string' || !value.pmThreadId.trim() || /[\r\n\0]/.test(value.pmThreadId)
     || (value.pmProvider !== undefined && value.pmProvider !== 'codex' && value.pmProvider !== 'claude')
     || (value.reviewChannel !== undefined && !['docs', 'interactive', 'archive'].includes(String(value.reviewChannel)))
@@ -142,8 +142,8 @@ async function load(folder: string, task: Task): Promise<Worker | undefined> {
     || !id(value.provider) || typeof value.briefDigest !== 'string' || !HASH.test(value.briefDigest) || !id(value.messageId)
     || [value.reservedAt, value.deliveryStartedAt, value.failedAt].some(at => at !== undefined && (typeof at !== 'string' || !Number.isFinite(Date.parse(at)) || new Date(at).toISOString() !== at))
     || (value.candidateSessionId !== undefined && !id(value.candidateSessionId))
-    || !((value.via === 'codex' || value.via === 'claude' || value.via === 'ssh')
-      ? ['reserved', 'creating', 'ready', 'delivering', 'delivered', 'accepted', ...(value.via === 'ssh' ? [] : ['failed', 'revising', 'revision-failed'])]
+    || !((value.via === 'codex' || value.via === 'claude' || value.via === 'antigravity' || value.via === 'ssh')
+      ? ['reserved', 'creating', 'ready', 'delivering', 'delivered', 'accepted', ...(['ssh', 'antigravity'].includes(String(value.via)) ? [] : ['failed', 'revising', 'revision-failed'])]
       : ['reserved', 'creating', 'created', 'queued', 'delivering', 'delivered', 'archiving', 'archived']).includes(String(value.state))) {
     return fail('invalid-worker', 'The worker record is invalid or belongs to another task.');
   }
@@ -153,7 +153,7 @@ async function load(folder: string, task: Task): Promise<Worker | undefined> {
     return fail('invalid-worker', 'The worker failure record is incomplete.');
   }
   if ((known && (!id(worker.sessionId) || ((worker.via ?? 'happyherd') === 'happyherd' && !id(worker.machineId))))
-    || ((worker.via === 'codex' || worker.via === 'claude' || worker.via === 'ssh')
+    || ((worker.via === 'codex' || worker.via === 'claude' || worker.via === 'antigravity' || worker.via === 'ssh')
       && (worker.provider !== nativeWorkerProvider(worker) || worker.machineId !== undefined
         || (worker.provider === (worker.pmProvider ?? 'codex') && worker.sessionId === worker.pmThreadId)))
     || (!known && (worker.sessionId !== undefined || worker.machineId !== undefined))
@@ -192,8 +192,8 @@ function recoveryContext(task: Task, folder: string, worker: Pick<Worker, 'pmThr
 const lockRecovery = 'Never remove a lock of an active owner. Wait for its command to finish. Recovery must establish that no owning oxbell worker or PM command, provider turn, or child CLI is still running. Proven dead local lock owners are reclaimed under a kernel guard; uncertain owners and operation records are kept. Lock age alone is not evidence.';
 function createRecovery(task: Task, folder: string, worker: Worker) {
   if (worker.via === 'ssh') return `Remote execution is uncertain; do not redispatch. ${recoveryContext(task, folder, worker)} Selected target: ${JSON.stringify(worker.remoteTargetId)}, agent: ${JSON.stringify(worker.remoteTarget?.agentId)}. ${lockRecovery} Reconcile the remote agent's saved request ${JSON.stringify(worker.messageId)} and turn before any new task. A disconnected SSH client does not prove the remote turn stopped. No relay or fallback was attempted.`;
-  if (worker.via === 'codex' || worker.via === 'claude') {
-    const provider = worker.via === 'claude' ? 'Claude Code' : 'Codex';
+  if (worker.via === 'codex' || worker.via === 'claude' || worker.via === 'antigravity') {
+    const provider = worker.via === 'antigravity' ? 'Antigravity' : worker.via === 'claude' ? 'Claude Code' : 'Codex';
     return `${provider} execution is uncertain; no replacement will be created and no automatic redispatch is allowed. ${recoveryContext(task, folder, worker)} ${lockRecovery} Keep the reservation unchanged. Reconcile the native ${provider} worker thread and saved result manually before using a new task ID. Do not resume the PM or OldBlue as a worker. No fallback was attempted.`;
   }
   return `Creation is uncertain; no replacement will be created. ${recoveryContext(task, folder, worker)} ${lockRecovery} After all creating processes have stopped, locate candidate HappyHerd sessions at the saved PM workspace from the reservation time. Path and time are search hints only: inspect each exact candidate session ID and verify its project/task ownership against this reservation and the same PM. Never archive by path alone. Only after verifying ownership and explicit acceptance, run happyherd session archive VERIFIED_SESSION_ID --json with that exact verified ID, and verify its archive receipt. Keep the reservation unchanged. Use a new task ID only after reconciliation confirms the owned worker was accepted and archived, or conclusively confirms that no worker was created. If uncertain, stop for manual reconciliation.`;
@@ -205,7 +205,7 @@ function failedWorker(): never {
   return fail('worker-failed', 'The read-only worker ended without a usable result. This task will not be restarted or delivered to the PM.');
 }
 function deliveryRecovery(task: Task, folder: string, worker: Worker) {
-  if (worker.via === 'codex' || worker.via === 'claude' || worker.via === 'ssh') return `PM delivery is uncertain; do not resend the result. ${recoveryContext(task, folder, worker)} Delivery attempt time: ${worker.deliveryStartedAt ?? 'not recorded'}. ${lockRecovery} Verify receipt with the same PM without resending the result. Keep the reservation unchanged for manual reconciliation; no automatic acceptance or redispatch is authorized.`;
+  if (worker.via === 'codex' || worker.via === 'claude' || worker.via === 'antigravity' || worker.via === 'ssh') return `PM delivery is uncertain; do not resend the result. ${recoveryContext(task, folder, worker)} Delivery attempt time: ${worker.deliveryStartedAt ?? 'not recorded'}. ${lockRecovery} Verify receipt with the same PM without resending the result. Keep the reservation unchanged for manual reconciliation; no automatic acceptance or redispatch is authorized.`;
   return `PM delivery is uncertain; do not resend the result. ${recoveryContext(task, folder, worker)} Delivery attempt time: ${worker.deliveryStartedAt ?? 'not recorded in this older reservation'}. ${lockRecovery} Verify the saved PM record still names the same thread, then ask that same PM whether it received this task's result using oxbell pm send --independent --project ${task.projectId} --json with OxBell home ${JSON.stringify(task.home)} and a receipt-check question on stdin, without resending the result. Verify task ownership of session ${worker.sessionId} with happyherd session inspect ${worker.sessionId} --json and this reservation. Only after the same PM confirms receipt, ownership is verified, and explicit acceptance is given, run happyherd session archive ${worker.sessionId} --json and verify its archive receipt. Keep the reservation unchanged; no automatic resend or acceptance is authorized.`;
 }
 async function busy(task: Task, folder: string, lockPath: string, reason: string): Promise<never> {
@@ -288,10 +288,16 @@ async function command(args: string[], cwd: string): Promise<unknown> {
     let bytes = 0;
     const chunks: Buffer[] = [];
     const timer = setTimeout(() => stop('happyherd-timeout', 'HappyHerd timed out; its operation may have taken effect.'), TIMEOUT_MS);
+    const interrupted = () => stop('happyherd-interrupted', 'HappyHerd CLI was interrupted; its session may still be running. Inspect the saved task before retrying.');
+    process.once('SIGINT', interrupted); process.once('SIGTERM', interrupted);
+    function cleanup() {
+      clearTimeout(timer);
+      process.removeListener('SIGINT', interrupted); process.removeListener('SIGTERM', interrupted);
+    }
     function stop(code: string, message: string) {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      cleanup();
       if (!closed) {
         try {
           if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGKILL');
@@ -320,7 +326,7 @@ async function command(args: string[], cwd: string): Promise<unknown> {
       try { receipt = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
       catch { stop('invalid-receipt', 'HappyHerd returned an invalid receipt; the operation may have taken effect.'); return; }
       settled = true;
-      clearTimeout(timer);
+      cleanup();
       resolve(receipt);
     });
   });
@@ -402,14 +408,17 @@ export async function startCodexWorker(input: Task & { brief: string; archiveFie
 export async function startClaudeWorker(input: Task & { brief: string; archiveFieldsOnly?: true } & WorkerWriteOptions) {
   return startNativeWorker(input, 'claude');
 }
+export async function startAntigravityWorker(input: Task & { brief: string }) {
+  return startNativeWorker(input, 'antigravity');
+}
 export async function startRemoteWorker(input: Task & { brief: string; target: string }) {
   return startNativeWorker(input, 'ssh');
 }
-async function startNativeWorker(input: Task & { brief: string; target?: string; archiveFieldsOnly?: true } & WorkerWriteOptions, via: 'codex' | 'claude' | 'ssh') {
+async function startNativeWorker(input: Task & { brief: string; target?: string; archiveFieldsOnly?: true } & WorkerWriteOptions, via: 'codex' | 'claude' | 'antigravity' | 'ssh') {
   if (!textValid(input.brief)) fail('usage', 'Provide a nonempty plain text brief of at most 64 KiB.');
   if (via === 'ssh' && !remoteId(input.target)) fail('usage', 'Explicitly select a configured remote target.');
-  if (input.writeFiles && (via === 'ssh' || input.archiveFieldsOnly || !input.writeContext)) fail('write-denied', 'This worker has no write authority.');
-  if (input.archiveFieldsOnly && via === 'ssh') fail('usage', 'Archive evidence uses a fresh local Worker.');
+  if (input.writeFiles && (via === 'antigravity' || via === 'ssh' || input.archiveFieldsOnly || !input.writeContext)) fail('write-denied', 'This worker has no write authority.');
+  if (input.archiveFieldsOnly && (via === 'ssh' || via === 'antigravity')) fail('usage', 'Archive evidence uses a fresh local Worker.');
   return locked(input, async (task, folder) => {
     const { worker, pm, target, reused } = await withSessionLock(task.home, task.projectId, async () => {
       let worker = await load(folder, task);
@@ -428,7 +437,7 @@ async function startNativeWorker(input: Task & { brief: string; target?: string;
       }
       if (!worker) {
         worker = { schemaVersion: 1, via, projectId: task.projectId, taskId: task.taskId, pmThreadId: pm.threadId, pmProvider: selectNativeProvider(undefined, pm),
-          path: pm.path, provider: target ? target.provider : via === 'claude' ? 'claude' : 'codex', briefDigest: digest(input.brief), messageId: randomUUID(), state: 'reserved', reservedAt: new Date().toISOString(),
+          path: pm.path, provider: target ? target.provider : via, briefDigest: digest(input.brief), messageId: randomUUID(), state: 'reserved', reservedAt: new Date().toISOString(),
           ...(input.archiveFieldsOnly ? { archiveFieldsOnly: true as const } : {}),
           ...(input.writeFiles ? { writeFiles: input.writeFiles, writeOwnerDigest: digest(JSON.stringify(writeOwner)) } : {}),
           ...(target ? { remoteTargetId: input.target, remoteTarget: target } : {}) };
@@ -448,6 +457,7 @@ async function startNativeWorker(input: Task & { brief: string; target?: string;
       }
       await guardNativeLaunch(task.home);
       await pmFor(task, worker);
+      if (via === 'antigravity') await (await import('./antigravity.js')).checkAntigravity(pm.path);
       worker.state = 'creating';
       await save(folder, worker);
       try {
@@ -465,6 +475,8 @@ async function startNativeWorker(input: Task & { brief: string; target?: string;
           ? await runRemoteAgent(target, { schemaVersion: 1, requestId: worker.messageId,
             projectId: task.projectId, taskId: task.taskId, pmThreadId: pm.threadId,
             agent: agentIdentity(target), brief: input.brief }, pm.path)
+          : worker.via === 'antigravity'
+            ? await (await import('./antigravity.js')).runAntigravityWorker({ ...nativeInput, prompt: nativeInput.prompt + '\nThis Antigravity route analyzes only the supplied brief. Tool approvals are disabled, including workspace reads. State missing evidence explicitly; do not claim tool-backed verification.' })
           : worker.via === 'claude'
             ? await (await import('./claude.js')).runClaudeWorker(nativeInput)
             : await (await import('./codex.js')).runCodexWorker(nativeInput);
@@ -494,7 +506,10 @@ async function startNativeWorker(input: Task & { brief: string; target?: string;
           await save(folder, worker);
           failedWorker();
         }
-        const provider = worker.via === 'claude' ? 'claude' : 'codex';
+        const provider = worker.via === 'antigravity' ? 'antigravity' : worker.via === 'claude' ? 'claude' : 'codex';
+        if (provider === 'antigravity' && error instanceof NativeError && error.code === 'antigravity-unavailable') {
+          worker.state = 'reserved'; await save(folder, worker); throw error;
+        }
         const unavailable = provider === 'claude'
           ? error instanceof NativeError && error.code === 'claude-unavailable'
           : error instanceof Error && error.message === 'Could not start native Codex.';
@@ -601,12 +616,17 @@ async function reviseNativeWorker(input: NativeWorkerRevision, via: NativeProvid
 
 /** Observe an in-flight task without waiting for execution or running a PM.
  * Two matching snapshots prevent returning evidence from a concurrent revision. */
-export async function readNativeWorker(input: Task & { via: NativeProvider }): Promise<{
-  projectId: string; taskId: string; sessionId?: string; status: State; workerResult?: string;
+export async function readNativeWorker(input: Task & { via: NativeProvider }) {
+  const result = await readWorkerStatus(input);
+  return { projectId: result.projectId, taskId: result.taskId, sessionId: result.sessionId,
+    status: result.status, ...(result.workerResult === undefined ? {} : { workerResult: result.workerResult }) };
+}
+export async function readWorkerStatus(input: Task & { via: Route; target?: string }): Promise<{
+  projectId: string; taskId: string; sessionId?: string; status: State; resultAvailable: boolean; workerResult?: string;
 }> {
   validateProjectId(input.projectId);
   if (!id(input.taskId) || !isAbsolute(input.home) || /[\r\n\0]/.test(input.home)
-    || !['codex', 'claude'].includes(input.via)) fail('usage', 'Provide the original native task and route.');
+    || !['codex', 'claude', 'antigravity', 'happyherd', 'ssh'].includes(input.via)) fail('usage', 'Provide the original task and route.');
   const task = { ...input, home: await realpath(input.home) };
   await directory(join(task.home, 'native'));
   const root = join(task.home, 'native', 'happyherd-workers');
@@ -624,6 +644,7 @@ export async function readNativeWorker(input: Task & { via: NativeProvider }): P
   let worker = await load(folder, task);
   if (!worker) fail('worker-missing', 'No worker reservation exists for this task.');
   checkRoute(worker, input.via);
+  if (input.via === 'ssh' && worker.remoteTargetId !== input.target) fail('owner-mismatch', 'Use the task’s original remote target.');
   if (['creating', 'revising'].includes(worker.state)) {
     // Probe only the existing task mutex. Acquisition proves no live controller
     // owns it, not that a provider turn had no effects; never replay that turn.
@@ -642,13 +663,17 @@ export async function readNativeWorker(input: Task & { via: NativeProvider }): P
   }
   await pmFor(task, worker);
   let workerResult: string | undefined;
-  if (['ready', 'delivered', 'accepted'].includes(worker.state)) {
+  if (worker.state === 'queued') {
+    try { workerResult = await readResult(folder); }
+    catch (error) { if (!(error instanceof NativeError) || error.code !== 'result-not-ready') throw error; }
+  }
+  if (['ready', 'delivered', 'accepted', 'archiving', 'archived'].includes(worker.state)) {
     workerResult = await readResult(folder);
     if (digest(workerResult) !== worker.resultDigest) fail('result-mismatch', 'The saved worker result changed.');
   }
   if (JSON.stringify(worker) !== JSON.stringify(await load(folder, task))) fail('busy', 'Worker state changed during reading; read again.');
   await pmFor(task, worker);
-  return { projectId: task.projectId, taskId: task.taskId, sessionId: worker.sessionId, status: worker.state,
+  return { projectId: task.projectId, taskId: task.taskId, sessionId: worker.sessionId, status: worker.state, resultAvailable: workerResult !== undefined,
     ...(workerResult === undefined ? {} : { workerResult }) };
 }
 
@@ -679,6 +704,9 @@ export async function finishCodexWorker(input: FinishInput): Promise<FinishResul
 }
 export async function finishClaudeWorker(input: FinishInput): Promise<FinishResult> {
   return finishWorker(input, 'claude');
+}
+export async function finishAntigravityWorker(input: FinishInput): Promise<FinishResult> {
+  return finishWorker(input, 'antigravity');
 }
 export async function finishRemoteWorker(input: FinishInput & { target: string }): Promise<FinishResult> {
   if (!remoteId(input.target)) fail('usage', 'Explicitly select the original remote target.');

@@ -7,6 +7,9 @@ const remote = vi.hoisted(() => ({ start: vi.fn(), finish: vi.fn() }));
 const codex = vi.hoisted(() => ({ start: vi.fn(), finish: vi.fn() }));
 const claude = vi.hoisted(() => ({ start: vi.fn(), finish: vi.fn() }));
 vi.mock('./happyherdWorker.js', () => ({
+  startAntigravityWorker: vi.fn(),
+  finishAntigravityWorker: vi.fn(),
+  readWorkerStatus: vi.fn(),
   startRemoteWorker: remote.start,
   finishRemoteWorker: remote.finish,
   startHappyHerdWorker: worker.start,

@@ -36,8 +36,10 @@ Native commands:
   oxbell hub watch --once  Process allowed comments and queued memory backups now
   oxbell worker           Start, deliver a result to its PM, then explicitly accept
                            --via codex|claude: direct, read-only workers
+                           --via antigravity: supplied-brief analysis through agy, no tool approvals
                            --via happyherd: your installed HappyHerd; --provider on start
                            --via ssh: opted-in remote Codex/Claude Code agent; --target ID
+                           status: read saved state and result; queued is not completed
   oxbell cowork serve     Local connector started by Cowork after approval
 
 Provider and consent limits:
