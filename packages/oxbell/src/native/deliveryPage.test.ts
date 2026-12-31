@@ -44,7 +44,7 @@ describe('native project presentation', () => {
     expect(paragraphs[review].paragraph.elements[0].textRun.textStyle).toMatchObject(template.lines[sourceReview]!.textStyle ?? {});
     expect(projectReviewRequests(tab, source.url)).toEqual([]);
     expect(pageText(tab)).toMatch(/^PM: Sample 🚀 PM\. PM Doc: Pending setup\.\nProject: sample\n/);
-    expect(pageText(tab)).toContain('Project Level Rules\nNone.\n');
+    expect(pageText(tab)).toContain('Project Level Rules\nFollow Global Rules and approved Common Rules on Projects. List only exceptions for this project, or "None."\n');
     expect(pageText(tab)).toContain('Message to post\nNone.\n');
     expect(pageText(tab)).toContain('Workstreams\nSample 🚀\noutcome\nNone.\ncontext\nOriginal thread\ntodos\nNone.\n');
     expect(pageText(tab)).toContain('In Flight\nNone.\nCompleted\nNone.\nNot started\nNone.');
