@@ -663,6 +663,10 @@
         "reason": "oxbell hub ensure and show: provision the shared native Hub layout in the OxBell Drive folder and print the recorded Hub's link; oxbell setup runs the same ensure, preserving existing Hubs."
       },
       {
+        "path": "packages/oxbell/src/commands/hubRules.ts",
+        "reason": "OxBell Hub rules command handler for generic local template generation, reviewed proposals and explicit operator adoption or retirement through the verified configured Google account."
+      },
+      {
         "path": "packages/oxbell/src/commands/memory.test.ts",
         "reason": "Tests memory commands with synthetic seats, fake observer and provider processes, and real skill checkers."
       },
@@ -729,6 +733,10 @@
       {
         "path": "packages/oxbell/src/google/hubRender.ts",
         "reason": "Pure native Docs renderer for shared Hub lines in empty tabs, preserving paragraph and text styles, links and UTF-16 spans after nested bullet tabs are consumed; owner binding stays with provisioning."
+      },
+      {
+        "path": "packages/oxbell/src/google/hubRules.ts",
+        "reason": "OxBell editable starter-rule projection and scoped Common Rule definitions, with revision-checked, append-only proposal and status updates that preserve existing text and comment anchors."
       },
       {
         "path": "packages/oxbell/src/google/hubTemplate.ts",
@@ -943,6 +951,10 @@
         "reason": "Native default path: setup, independent setup and project-manager send handlers. Refuses the retired service setup options."
       },
       {
+        "path": "packages/oxbell/src/native/commonRules.ts",
+        "reason": "OxBell recurrence reminders derived from accepted owner delivery receipts; passes only fixed generic template candidates to the coordinator and deduplicates reminders without extracting private project content."
+      },
+      {
         "path": "packages/oxbell/src/native/cowork.ts",
         "reason": "Native default path: the Claude Cowork desktop capability record that setup reports instead of substituting another surface."
       },
@@ -1045,6 +1057,10 @@
       {
         "path": "packages/oxbell/src/native/hubRecoveryIntake.test.ts",
         "reason": "Offline tests of reused-Hub intake: a fresh Hub still answers its first comment, old replies are recorded without a provider turn, and lost or unbound routes are held without a duplicate PM."
+      },
+      {
+        "path": "packages/oxbell/src/native/hubRules.test.ts",
+        "reason": "Synthetic Hub and command fixtures verify portable role defaults, preserved edits and legacy rules, deduplicated reminders, proposal and adoption, scope filtering, retirement and uncertain-write readback."
       },
       {
         "path": "packages/oxbell/src/native/launcher.test.ts",
